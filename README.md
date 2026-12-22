@@ -1,32 +1,90 @@
-# Ticket Summarizer (FastAPI)
+# Ticket Summarizer API (FastAPI)
 
-`POST /summarize-ticket` takes `{ticket_id, text}` and returns a structured summary.
+A REST API that summarizes customer support tickets using an LLM, validates structured responses with Pydantic, and provides a safe fallback when the LLM returns invalid output or fails.
 
-## Run
-    pip install -r requirements.txt
-    export LLM_BASE_URL=...  LLM_API_KEY=...  LLM_MODEL=...   # any OpenAI-compatible API
-    uvicorn app:app --reload      # docs at http://127.0.0.1:8000/docs
-    pytest -q                     # no API key needed
+## Features
 
-Without the three variables, the endpoint still responds using the fallback.
+- FastAPI REST endpoint: `POST /summarize-ticket`
+- Pydantic request and response validation.
+- Structured LLM prompts with JSON output.
+- Automatic retry when the LLM returns invalid JSON.
+- Safe fallback summary when LLM requests fail.
+- Pytest test cases for validation, retries, and failures.
 
-## Design
-- Pydantic validates both the request and the model's output.
-- Ticket text is JSON-encoded and declared as data, which reduces (not eliminates) prompt injection.
-- Invalid output gets one repair retry. Failed calls get one retry.
-- After that, a truncated copy of the ticket is returned with `source="fallback"` and `needs_review=true`.
+## API Endpoint
 
-## Example response
-    {"ticket_id": "T-1", "summary": "Charged twice.", "category": "billing",
-     "priority": "high", "action_items": ["Refund duplicate"],
-     "source": "llm", "needs_review": false}
+**POST** `/summarize-ticket`
 
-## Edge cases (Postman / pytest)
-| Case | Input or condition | Expected |
-|---|---|---|
-| Bad input | blank text, over 8000 chars, missing or extra field | 422, no LLM call |
-| Bad LLM output | prose, or `priority: "URGENT"` | retry, then 200 fallback |
-| Provider failure | timeout, connection or HTTP error | 200 fallback |
+### Request
 
-## Not included
-Authentication, rate limiting, PII redaction and backoff between retries.
+```json
+{
+  "ticket_id": "T-101",
+  "text": "Customer was charged twice for the same subscription."
+}
+```
+
+### Response
+
+```json
+{
+  "ticket_id": "T-101",
+  "summary": "Customer was charged twice.",
+  "category": "billing",
+  "priority": "high",
+  "action_items": ["Review duplicate payment"],
+  "source": "llm",
+  "needs_review": false
+}
+```
+
+## Installation
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+## Run the API
+
+```bash
+uvicorn app:app --reload
+```
+
+Open Swagger documentation:
+
+`http://127.0.0.1:8000/docs`
+
+## Run Tests
+
+```bash
+pytest -q
+```
+
+No API key is required for the automated tests because the LLM is mocked.
+
+## LLM Configuration
+
+Configure these environment variables to connect an OpenAI-compatible LLM API:
+
+- `LLM_BASE_URL`
+- `LLM_API_KEY`
+- `LLM_MODEL`
+
+Without these variables, the endpoint uses its fallback response.
+
+## Edge Cases Tested
+
+1. Invalid input: blank text, missing fields, extra fields, or text exceeding the length limit. Expected: HTTP 422.
+2. Invalid LLM output: malformed JSON or incorrect response schema. Expected: retry followed by fallback if necessary.
+3. LLM provider failure: timeout, connection error, or HTTP error. Expected: safe fallback response.
+
+## Technologies Used
+
+Python, FastAPI, Pydantic, HTTPX, Pytest, and LLM APIs.
+
+## Author
+
+Pankaj Gangurde
+
+GitHub: https://github.com/Pankaj0028
+
